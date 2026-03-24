@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: netback-postgres
+    environment:
+      POSTGRES_USER: netback
+      POSTGRES_PASSWORD: netback
+      POSTGRES_DB: netback
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netback"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: netback-backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://netback:netback@postgres:5432/netback
+      SECRET_KEY: ${SECRET_KEY:-change-this-in-production}
+      DEBUG: "false"
+      BACKUP_ROOT_PATH: /data/backups
+      SCHEDULER_ENABLED: "true"
+    volumes:
+      - backup_data:/data/backups
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: netback-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  backup_data:
